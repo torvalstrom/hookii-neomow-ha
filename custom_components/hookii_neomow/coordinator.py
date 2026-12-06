@@ -682,7 +682,20 @@ class NeomowCoordinator:
                 return False
             new_count = geometry.path_point_count(payload)
             existing = geometry.path_point_count(state.path_list)
-            if not existing or new_count >= existing * 0.10:
+            # The 10% guard only protects against a blank republish of the SAME
+            # zone. The path is sent per zone (regionIndex), and a new zone
+            # starts short - comparing it with the previous zone's full path
+            # rejected every small zone, so the card kept showing the first
+            # zone's path forever (issue #12).
+            new_region = geometry.path_region_index(payload)
+            old_region = geometry.path_region_index(state.path_list)
+            new_zone = (
+                new_count > 0
+                and new_region is not None
+                and old_region is not None
+                and new_region != old_region
+            )
+            if not existing or new_zone or new_count >= existing * 0.10:
                 state.path_list = payload
                 state.path_list_at = _now_iso()
                 self._schedule_persist(state.label, "ALL_PATH_LIST_V2", payload)

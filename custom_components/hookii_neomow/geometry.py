@@ -146,7 +146,13 @@ def extract_path_points(
 
         point_info: list[int | None] = [None] * len(points)
         idx_segs: list = []
-        if path_index:
+        # Only use the segment index when it describes the same zone as the
+        # points: the two messages arrive separately, so for a moment after the
+        # mower moves to another zone they can belong to different zones.
+        list_region = pl[0].get("regionIndex")
+        index_region = path_region_index(path_index)
+        same_zone = list_region is None or index_region is None or list_region == index_region
+        if path_index and same_zone:
             try:
                 idx_list = (
                     path_index.get("data", {}).get("ALL_PATH_INDEX_V2", {})
@@ -200,6 +206,27 @@ def path_point_count(path_list: dict[str, Any] | None) -> int:
         )
     except (AttributeError, TypeError, KeyError, IndexError):
         return 0
+
+
+def path_region_index(payload: dict[str, Any] | None) -> Any:
+    """``regionIndex`` of the zone an ALL_PATH_LIST_V2 / ALL_PATH_INDEX_V2
+    payload belongs to (None when absent).
+
+    The cloud sends the cut path one zone at a time: ``pathList[0]`` and
+    ``pathIndexList[0]`` both carry the ``regionIndex`` of the zone being
+    mowed, and a new zone starts a new, initially short path.
+    """
+    if not payload:
+        return None
+    try:
+        data = payload.get("data", {})
+        if "ALL_PATH_LIST_V2" in data:
+            entry = data["ALL_PATH_LIST_V2"]["pathList"][0]
+        else:
+            entry = data["ALL_PATH_INDEX_V2"]["pathIndexList"][0]
+        return entry.get("regionIndex")
+    except (AttributeError, TypeError, KeyError, IndexError):
+        return None
 
 
 def extract_mowing_width_cm(region_task: dict[str, Any] | None) -> float:
